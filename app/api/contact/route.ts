@@ -7,7 +7,7 @@ const TG_CHAT_ID = process.env.TG_CHAT_ID;
 const KEYCRM_API_KEY = process.env.KEYCRM_API_KEY;
 const RECAPTCHA_SECRET = process.env.RECAPTCHA_SECRET;
 // CRM Corcel: адреса прийому лідів і ключ форми (змінні оточення на хостингу)
-const CRM_LEADS_URL = process.env.CRM_LEADS_URL || 'https://crm-corcel.aiclaudecorcel.workers.dev/api/leads/inbound';
+const CRM_LEADS_URL = process.env.CRM_LEADS_URL || 'https://crm.corcel.com.ua/api/leads/inbound';
 const CRM_LEAD_KEY = process.env.CRM_LEAD_KEY;
 
 async function verifyRecaptcha(token: string): Promise<boolean> {
