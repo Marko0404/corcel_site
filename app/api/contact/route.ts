@@ -6,6 +6,9 @@ const TG_BOT_TOKEN = process.env.TG_BOT_TOKEN;
 const TG_CHAT_ID = process.env.TG_CHAT_ID;
 const KEYCRM_API_KEY = process.env.KEYCRM_API_KEY;
 const RECAPTCHA_SECRET = process.env.RECAPTCHA_SECRET;
+// CRM Corcel: адреса прийому лідів і ключ форми (змінні оточення на хостингу)
+const CRM_LEADS_URL = process.env.CRM_LEADS_URL || 'https://crm-corcel.aiclaudecorcel.workers.dev/api/leads/inbound';
+const CRM_LEAD_KEY = process.env.CRM_LEAD_KEY;
 
 async function verifyRecaptcha(token: string): Promise<boolean> {
   if (!RECAPTCHA_SECRET) return true;
@@ -22,6 +25,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { name, company, phone, email, service, message, recaptchaToken } = body;
+    const utm = { utm_source: body.utm_source, utm_medium: body.utm_medium, utm_campaign: body.utm_campaign, page: body.page };
 
     if (!name || !phone || !email) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -36,6 +40,7 @@ export async function POST(req: NextRequest) {
       sendEmail({ name, company, phone, email, service, message }),
       sendTelegram({ name, company, phone, email, service, message }),
       createKeyCRMLead({ name, company, phone, email, service, message }),
+      sendToCRM({ name, company, phone, email, service, message, ...utm }, req.headers.get('x-forwarded-for')),
     ]);
 
     const errors = results.filter(r => r.status === 'rejected').map(r => (r as PromiseRejectedResult).reason);
@@ -98,4 +103,17 @@ async function createKeyCRMLead(data: Record<string, string>) {
       manager_comment: `Компанія: ${data.company || '—'}\nПослуга: ${data.service || '—'}\nПовідомлення: ${data.message || '—'}`,
     }),
   });
+}
+
+// Лід у CRM Corcel (розділ «Вхідні ліди»). Telegram-бот і пошта працюють як раніше.
+async function sendToCRM(data: Record<string, string | undefined>, ip: string | null) {
+  if (!CRM_LEAD_KEY) return;
+  const fd = new FormData();
+  fd.set('key', CRM_LEAD_KEY);
+  fd.set('source', 'site');
+  fd.set('source_detail', data.page || 'corcel.com.ua');
+  for (const k of ['name', 'company', 'phone', 'email', 'service', 'message', 'utm_source', 'utm_medium', 'utm_campaign'])
+    if (data[k]) fd.set(k, String(data[k]));
+  const res = await fetch(CRM_LEADS_URL, { method: 'POST', body: fd, headers: ip ? { 'X-Forwarded-For': ip } : undefined });
+  if (!res.ok) throw new Error(`CRM ${res.status}`);
 }

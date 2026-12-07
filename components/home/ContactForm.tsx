@@ -28,7 +28,7 @@ export default function ContactForm() {
       await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...fields, recaptchaToken }),
+        body: JSON.stringify({ ...fields, recaptchaToken, ...utmParams() }),
       });
     } catch {}
     setLoading(false);
@@ -174,4 +174,12 @@ export default function ContactForm() {
       </div>
     </section>
   );
+}
+
+// Звідки прийшов клієнт: сторінка і UTM-мітки реклами (для аналітики лідів у CRM)
+function utmParams() {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    return { page: window.location.pathname, utm_source: q.get('utm_source') || undefined, utm_medium: q.get('utm_medium') || undefined, utm_campaign: q.get('utm_campaign') || undefined };
+  } catch { return {}; }
 }
