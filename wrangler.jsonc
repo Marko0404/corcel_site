@@ -1,0 +1,11 @@
+// Cloudflare Workers: сайт corcel.com.ua (Next.js через OpenNext)
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "corcel-site",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "images": { "binding": "IMAGES" },
+  "observability": { "enabled": true }
+}
