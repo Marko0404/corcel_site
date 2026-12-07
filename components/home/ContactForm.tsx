@@ -19,12 +19,7 @@ export default function ContactForm() {
     e.preventDefault();
     setLoading(true);
     try {
-      let recaptchaToken = '';
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const gr = (window as any).grecaptcha;
-      if (gr) {
-        recaptchaToken = await gr.execute('6Lcjv-ksAAAAACV7wxHsiyyHevX0Z8lA2OhSuJYT', { action: 'contact' });
-      }
+      const recaptchaToken = await captcha('contact');
       await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -182,4 +177,17 @@ function utmParams() {
     const q = new URLSearchParams(window.location.search);
     return { page: window.location.pathname, utm_source: q.get('utm_source') || undefined, utm_medium: q.get('utm_medium') || undefined, utm_campaign: q.get('utm_campaign') || undefined };
   } catch { return {}; }
+}
+
+// Токен reCAPTCHA; якщо капча недоступна (інший домен, блокувальник) — заявка все одно йде, сервер вирішує сам
+async function captcha(action: string): Promise<string> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const gr = (window as any).grecaptcha;
+    if (!gr) return '';
+    return await Promise.race([
+      gr.execute('6Lcjv-ksAAAAACV7wxHsiyyHevX0Z8lA2OhSuJYT', { action }) as Promise<string>,
+      new Promise<string>((res) => setTimeout(() => res(''), 5000)),
+    ]);
+  } catch { return ''; }
 }

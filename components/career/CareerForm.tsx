@@ -30,12 +30,8 @@ export default function CareerForm() {
     try {
       const form = e.currentTarget;
       const fd = new FormData(form);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const gr = (window as any).grecaptcha;
-      if (gr) {
-        const token = await gr.execute('6Lcjv-ksAAAAACV7wxHsiyyHevX0Z8lA2OhSuJYT', { action: 'career' });
-        fd.append('recaptchaToken', token);
-      }
+      const token = await captcha('career');
+      if (token) fd.append('recaptchaToken', token);
       await fetch('/api/career', { method: 'POST', body: fd });
     } catch {}
     setLoading(false);
@@ -137,4 +133,17 @@ export default function CareerForm() {
       </div>
     </form>
   );
+}
+
+// Токен reCAPTCHA; якщо капча недоступна (інший домен, блокувальник) — заявка все одно йде, сервер вирішує сам
+async function captcha(action: string): Promise<string> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const gr = (window as any).grecaptcha;
+    if (!gr) return '';
+    return await Promise.race([
+      gr.execute('6Lcjv-ksAAAAACV7wxHsiyyHevX0Z8lA2OhSuJYT', { action }) as Promise<string>,
+      new Promise<string>((res) => setTimeout(() => res(''), 5000)),
+    ]);
+  } catch { return ''; }
 }
