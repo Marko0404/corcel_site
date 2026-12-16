@@ -4,17 +4,25 @@ import { Resend } from 'resend';
 const NOTIFY_EMAIL = process.env.NOTIFY_EMAIL || 'logistic@corcel.com.ua';
 const TG_BOT_TOKEN = process.env.TG_BOT_TOKEN;
 const TG_CHAT_ID = process.env.TG_CHAT_ID;
-const RECAPTCHA_SECRET = process.env.RECAPTCHA_SECRET;
 
-async function verifyRecaptcha(token: string): Promise<boolean> {
-  if (!RECAPTCHA_SECRET) return true;
-  const res = await fetch('https://www.google.com/recaptcha/api/siteverify', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `secret=${RECAPTCHA_SECRET}&response=${token}`,
-  });
-  const data = await res.json() as { success: boolean; score: number };
-  return data.success && data.score >= 0.5;
+// reCAPTCHA v3: секрет читаємо під час запиту (Cloudflare передає змінні оточення в запит).
+// "skip" — секрет не налаштовано або Google недоступний; "bad" — бот або підозріло низька оцінка.
+async function verifyRecaptcha(token: string | null | undefined): Promise<'ok' | 'bad' | 'skip' | 'missing'> {
+  const secret = process.env.RECAPTCHA_SECRET;
+  if (!secret) return 'skip';
+  if (!token) return 'missing';
+  try {
+    const res = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ secret, response: token }).toString(),
+    });
+    const data = await res.json() as { success: boolean; score?: number };
+    if (!data.success) return 'bad';
+    return (data.score ?? 1) >= 0.5 ? 'ok' : 'bad';
+  } catch {
+    return 'skip';
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -32,13 +40,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    if (recaptchaToken) {
-      const ok = await verifyRecaptcha(recaptchaToken);
-      if (!ok) return NextResponse.json({ error: 'reCAPTCHA failed' }, { status: 400 });
-    }
+    // Бот (низька оцінка) — відхиляємо. Без токена (блокувальник реклами, Google недоступний у браузері) —
+    // приймаємо, але позначаємо, щоб не губити справжніх клієнтів.
+    const captcha = await verifyRecaptcha(recaptchaToken);
+    if (captcha === 'bad') return NextResponse.json({ error: 'reCAPTCHA failed' }, { status: 400 });
+    const unverified = captcha === 'missing';
 
+    const note = unverified ? `${comment ? `${comment}\n\n` : ''}⚠ Без перевірки reCAPTCHA` : comment;
     await Promise.allSettled([
-      sendTelegram({ name, phone, email, position, comment }, cvFile),
+      sendTelegram({ name, phone, email, position, comment: note }, cvFile),
       sendEmail({ name, phone, email, position, comment }, cvFile),
     ]);
 
